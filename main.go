@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	field := 2
+	fields := []int{2}
 	delim := "\t"
 	var filePath string
 
@@ -19,12 +19,21 @@ func main() {
 	for i := 0; i < len(args); i++ {
 		switch {
 		case strings.HasPrefix(args[i], "-f"):
-			n, err := strconv.Atoi(strings.TrimPrefix(args[i], "-f"))
-			if err != nil || n < 1 {
+			spec := strings.TrimPrefix(args[i], "-f")
+			if spec == "" {
+				if i+1 >= len(args) {
+					fmt.Fprintln(os.Stderr, "aben-cut: option -f requires an argument")
+					os.Exit(1)
+				}
+				i++
+				spec = args[i]
+			}
+			parsed, err := parseFieldList(spec)
+			if err != nil {
 				fmt.Fprintf(os.Stderr, "aben-cut: invalid field specifier: %s\n", args[i])
 				os.Exit(1)
 			}
-			field = n
+			fields = parsed
 		case args[i] == "-d":
 			if i+1 >= len(args) {
 				fmt.Fprintln(os.Stderr, "aben-cut: option -d requires an argument")
@@ -45,7 +54,7 @@ func main() {
 	}
 
 	if filePath == "" {
-		fmt.Fprintln(os.Stderr, "usage: aben-cut -fN [-dX] file")
+		fmt.Fprintln(os.Stderr, "usage: aben-cut -fN[,M...] [-dX] file")
 		os.Exit(1)
 	}
 
@@ -56,13 +65,31 @@ func main() {
 	}
 	defer f.Close()
 
-	if err := cut(f, os.Stdout, field, delim); err != nil {
+	if err := cut(f, os.Stdout, fields, delim); err != nil {
 		fmt.Fprintf(os.Stderr, "aben-cut: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func cut(r io.Reader, w io.Writer, field int, delim string) error {
+func parseFieldList(spec string) ([]int, error) {
+	parts := strings.FieldsFunc(spec, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t'
+	})
+	if len(parts) == 0 {
+		return nil, fmt.Errorf("empty field list")
+	}
+	fields := make([]int, 0, len(parts))
+	for _, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 1 {
+			return nil, fmt.Errorf("invalid field: %q", p)
+		}
+		fields = append(fields, n)
+	}
+	return fields, nil
+}
+
+func cut(r io.Reader, w io.Writer, fields []int, delim string) error {
 	scanner := bufio.NewScanner(r)
 	firstLine := true
 	for scanner.Scan() {
@@ -71,9 +98,15 @@ func cut(r io.Reader, w io.Writer, field int, delim string) error {
 			line = strings.TrimPrefix(line, "\ufeff")
 			firstLine = false
 		}
-		fields := strings.Split(line, delim)
-		if field <= len(fields) {
-			if _, err := fmt.Fprintln(w, fields[field-1]); err != nil {
+		split := strings.Split(line, delim)
+		var selected []string
+		for _, f := range fields {
+			if f <= len(split) {
+				selected = append(selected, split[f-1])
+			}
+		}
+		if len(selected) > 0 {
+			if _, err := fmt.Fprintln(w, strings.Join(selected, delim)); err != nil {
 				return err
 			}
 		}

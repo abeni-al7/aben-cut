@@ -13,7 +13,7 @@ func TestCutDefaultFieldTwo(t *testing.T) {
 	want := "f1\n1\n6\n"
 
 	var out bytes.Buffer
-	if err := cut(strings.NewReader(input), &out, 2, "\t"); err != nil {
+	if err := cut(strings.NewReader(input), &out, []int{2}, "\t"); err != nil {
 		t.Fatalf("cut() error = %v", err)
 	}
 	if got := out.String(); got != want {
@@ -25,19 +25,19 @@ func TestCutOtherFields(t *testing.T) {
 	input := "f0\tf1\tf2\tf3\tf4\n0\t1\t2\t3\t4\n"
 
 	tests := []struct {
-		name  string
-		field int
-		want  string
+		name   string
+		fields []int
+		want   string
 	}{
-		{name: "field 1", field: 1, want: "f0\n0\n"},
-		{name: "field 3", field: 3, want: "f2\n2\n"},
-		{name: "field 5", field: 5, want: "f4\n4\n"},
+		{name: "field 1", fields: []int{1}, want: "f0\n0\n"},
+		{name: "field 3", fields: []int{3}, want: "f2\n2\n"},
+		{name: "field 5", fields: []int{5}, want: "f4\n4\n"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var out bytes.Buffer
-			if err := cut(strings.NewReader(input), &out, tt.field, "\t"); err != nil {
+			if err := cut(strings.NewReader(input), &out, tt.fields, "\t"); err != nil {
 				t.Fatalf("cut() error = %v", err)
 			}
 			if got := out.String(); got != tt.want {
@@ -52,7 +52,7 @@ func TestCutSkipsShortLines(t *testing.T) {
 	want := "b\n"
 
 	var out bytes.Buffer
-	if err := cut(strings.NewReader(input), &out, 2, "\t"); err != nil {
+	if err := cut(strings.NewReader(input), &out, []int{2}, "\t"); err != nil {
 		t.Fatalf("cut() error = %v", err)
 	}
 	if got := out.String(); got != want {
@@ -62,7 +62,7 @@ func TestCutSkipsShortLines(t *testing.T) {
 
 func TestCutEmptyInput(t *testing.T) {
 	var out bytes.Buffer
-	if err := cut(strings.NewReader(""), &out, 2, "\t"); err != nil {
+	if err := cut(strings.NewReader(""), &out, []int{2}, "\t"); err != nil {
 		t.Fatalf("cut() error = %v", err)
 	}
 	if got := out.String(); got != "" {
@@ -75,11 +75,93 @@ func TestCutCustomDelimiter(t *testing.T) {
 	want := "Song title\n\"10000 Reasons (Bless the Lord)\"\n\"Africa\"\n"
 
 	var out bytes.Buffer
-	if err := cut(strings.NewReader(input), &out, 1, ","); err != nil {
+	if err := cut(strings.NewReader(input), &out, []int{1}, ","); err != nil {
 		t.Fatalf("cut() error = %v", err)
 	}
 	if got := out.String(); got != want {
 		t.Errorf("cut() = %q, want %q", got, want)
+	}
+}
+
+func TestCutMultipleFields(t *testing.T) {
+	input := "f0\tf1\tf2\tf3\tf4\n0\t1\t2\t3\t4\n5\t6\t7\t8\t9\n"
+	want := "f0\tf1\n0\t1\n5\t6\n"
+
+	var out bytes.Buffer
+	if err := cut(strings.NewReader(input), &out, []int{1, 2}, "\t"); err != nil {
+		t.Fatalf("cut() error = %v", err)
+	}
+	if got := out.String(); got != want {
+		t.Errorf("cut() = %q, want %q", got, want)
+	}
+}
+
+func TestCutMultipleFieldsCustomDelimiter(t *testing.T) {
+	input := "Song title,Artist,Year\n\"10000 Reasons (Bless the Lord)\",Matt Redman,2012\n\"Africa\",Toto,1982\n"
+	want := "Song title,Artist\n\"10000 Reasons (Bless the Lord)\",Matt Redman\n\"Africa\",Toto\n"
+
+	var out bytes.Buffer
+	if err := cut(strings.NewReader(input), &out, []int{1, 2}, ","); err != nil {
+		t.Fatalf("cut() error = %v", err)
+	}
+	if got := out.String(); got != want {
+		t.Errorf("cut() = %q, want %q", got, want)
+	}
+}
+
+func TestCutMultipleFieldsSkipsShortLines(t *testing.T) {
+	input := "a\tb\tc\nonly-one\nz\n"
+	want := "a\tb\nonly-one\nz\n"
+
+	var out bytes.Buffer
+	if err := cut(strings.NewReader(input), &out, []int{1, 2}, "\t"); err != nil {
+		t.Fatalf("cut() error = %v", err)
+	}
+	if got := out.String(); got != want {
+		t.Errorf("cut() = %q, want %q", got, want)
+	}
+}
+
+func TestParseFieldList(t *testing.T) {
+	tests := []struct {
+		name    string
+		spec    string
+		want    []int
+		wantErr bool
+	}{
+		{name: "single", spec: "1", want: []int{1}},
+		{name: "comma separated", spec: "1,2", want: []int{1, 2}},
+		{name: "whitespace separated", spec: "1 2", want: []int{1, 2}},
+		{name: "mixed separators", spec: "1, 2 3", want: []int{1, 2, 3}},
+		{name: "tab separated", spec: "1\t2", want: []int{1, 2}},
+		{name: "empty", spec: "", wantErr: true},
+		{name: "zero", spec: "0", wantErr: true},
+		{name: "negative", spec: "-1", wantErr: true},
+		{name: "non-numeric", spec: "abc", wantErr: true},
+		{name: "mixed valid and invalid", spec: "1,abc", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseFieldList(tt.spec)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("parseFieldList(%q) = %v, want error", tt.spec, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseFieldList(%q) error = %v", tt.spec, err)
+			}
+			if len(got) != len(tt.want) {
+				t.Fatalf("parseFieldList(%q) = %v, want %v", tt.spec, got, tt.want)
+			}
+			for i := range got {
+				if got[i] != tt.want[i] {
+					t.Errorf("parseFieldList(%q) = %v, want %v", tt.spec, got, tt.want)
+				}
+			}
+		})
 	}
 }
 
@@ -163,5 +245,48 @@ func TestCLICutInvalidDelimiter(t *testing.T) {
 	}
 	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
 		t.Errorf("aben-cut -f1 -dab test/sample.tsv: exit code = %v, want 1", err)
+	}
+}
+
+func TestCLICutMultipleFieldsFromSampleTSV(t *testing.T) {
+	bin := buildBinary(t, t.TempDir())
+
+	cmd := exec.Command(bin, "-f1,2", "test/sample.tsv")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("running aben-cut -f1,2 test/sample.tsv: %v", err)
+	}
+
+	want := "f0\tf1\n0\t1\n5\t6\n10\t11\n15\t16\n20\t21\n"
+	if got := string(out); got != want {
+		t.Errorf("aben-cut -f1,2 test/sample.tsv = %q, want %q", got, want)
+	}
+}
+
+func TestCLICutMultipleFieldsWhitespaceSeparated(t *testing.T) {
+	bin := buildBinary(t, t.TempDir())
+
+	cmd := exec.Command("bash", "-c", bin+" -d, -f\"1 2\" test/fourchords.csv | head -n5")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("running aben-cut -d, -f\"1 2\" test/fourchords.csv | head -n5: %v", err)
+	}
+
+	want := "Song title,Artist\n\"10000 Reasons (Bless the Lord)\",Matt Redman\u00a0and\u00a0Jonas Myrin\n\"20 Good Reasons\",Thirsty Merc\n\"Adore You\",Harry Styles\n\"Africa\",Toto\n"
+	if got := string(out); got != want {
+		t.Errorf("aben-cut -d, -f\"1 2\" test/fourchords.csv | head -n5 = %q, want %q", got, want)
+	}
+}
+
+func TestCLICutInvalidFieldList(t *testing.T) {
+	bin := buildBinary(t, t.TempDir())
+
+	cmd := exec.Command(bin, "-f1,abc", "test/sample.tsv")
+	err := cmd.Run()
+	if err == nil {
+		t.Fatal("aben-cut -f1,abc test/sample.tsv: expected error, got nil")
+	}
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
+		t.Errorf("aben-cut -f1,abc test/sample.tsv: exit code = %v, want 1", err)
 	}
 }
