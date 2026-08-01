@@ -278,6 +278,53 @@ func TestCLICutMultipleFieldsWhitespaceSeparated(t *testing.T) {
 	}
 }
 
+func TestCLICutNoFileReadsFromStdin(t *testing.T) {
+	bin := buildBinary(t, t.TempDir())
+
+	cmd := exec.Command(bin, "-f2")
+	cmd.Stdin = strings.NewReader("f0\tf1\tf2\n0\t1\t2\n5\t6\t7\n")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("running aben-cut -f2 with stdin: %v", err)
+	}
+
+	want := "f1\n1\n6\n"
+	if got := string(out); got != want {
+		t.Errorf("aben-cut -f2 with stdin = %q, want %q", got, want)
+	}
+}
+
+func TestCLICutDashReadsFromStdin(t *testing.T) {
+	bin := buildBinary(t, t.TempDir())
+
+	cmd := exec.Command(bin, "-f2", "-")
+	cmd.Stdin = strings.NewReader("f0\tf1\tf2\n0\t1\t2\n5\t6\t7\n")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("running aben-cut -f2 - with stdin: %v", err)
+	}
+
+	want := "f1\n1\n6\n"
+	if got := string(out); got != want {
+		t.Errorf("aben-cut -f2 - with stdin = %q, want %q", got, want)
+	}
+}
+
+func TestCLICutTailFromStdin(t *testing.T) {
+	bin := buildBinary(t, t.TempDir())
+
+	cmd := exec.Command("bash", "-c", "tail -n5 test/fourchords.csv | "+bin+" -d, -f\"1 2\"")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("running tail -n5 test/fourchords.csv | aben-cut -d, -f\"1 2\": %v", err)
+	}
+
+	want := "\"Young Volcanoes\",Fall Out Boy\n\"You Found Me\",The Fray\n\"You'll Think Of Me\",Keith Urban\n\"You're Not Sorry\",Taylor Swift\n\"Zombie\",The Cranberries\n"
+	if got := string(out); got != want {
+		t.Errorf("tail -n5 test/fourchords.csv | aben-cut -d, -f\"1 2\" = %q, want %q", got, want)
+	}
+}
+
 func TestCLICutInvalidFieldList(t *testing.T) {
 	bin := buildBinary(t, t.TempDir())
 

@@ -53,19 +53,18 @@ func main() {
 		os.Exit(1)
 	}
 
-	if filePath == "" {
-		fmt.Fprintln(os.Stderr, "usage: aben-cut -fN[,M...] [-dX] file")
-		os.Exit(1)
+	var in io.Reader = os.Stdin
+	if filePath != "" && filePath != "-" {
+		f, err := os.Open(filePath)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "aben-cut: %v\n", err)
+			os.Exit(1)
+		}
+		defer f.Close()
+		in = f
 	}
 
-	f, err := os.Open(filePath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "aben-cut: %v\n", err)
-		os.Exit(1)
-	}
-	defer f.Close()
-
-	if err := cut(f, os.Stdout, fields, delim); err != nil {
+	if err := cut(in, os.Stdout, fields, delim); err != nil {
 		fmt.Fprintf(os.Stderr, "aben-cut: %v\n", err)
 		os.Exit(1)
 	}
