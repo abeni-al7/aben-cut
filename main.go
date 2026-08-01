@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -37,16 +38,21 @@ func main() {
 	}
 	defer f.Close()
 
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		fields := strings.Split(scanner.Text(), "\t")
-		if field <= len(fields) {
-			fmt.Println(fields[field-1])
-		}
-	}
-
-	if err := scanner.Err(); err != nil {
+	if err := cut(f, os.Stdout, field); err != nil {
 		fmt.Fprintf(os.Stderr, "aben-cut: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+func cut(r io.Reader, w io.Writer, field int) error {
+	scanner := bufio.NewScanner(r)
+	for scanner.Scan() {
+		fields := strings.Split(scanner.Text(), "\t")
+		if field <= len(fields) {
+			if _, err := fmt.Fprintln(w, fields[field-1]); err != nil {
+				return err
+			}
+		}
+	}
+	return scanner.Err()
 }
