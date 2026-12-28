@@ -104,10 +104,10 @@ func cut(r io.Reader, w io.Writer, fields []int, delim string) error {
 				selected = append(selected, split[f-1])
 			}
 		}
-		if len(selected) > 0 {
-			if _, err := fmt.Fprintln(w, strings.Join(selected, delim)); err != nil {
-				return err
-			}
+		// A row with none of the requested fields still prints an empty line,
+		// so output lines stay aligned with input lines.
+		if _, err := fmt.Fprintln(w, strings.Join(selected, delim)); err != nil {
+			return err
 		}
 	}
 	return scanner.Err()

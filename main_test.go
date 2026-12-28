@@ -47,9 +47,9 @@ func TestCutOtherFields(t *testing.T) {
 	}
 }
 
-func TestCutSkipsShortLines(t *testing.T) {
-	input := "a\tb\tc\nonly-one\nz\n"
-	want := "b\n"
+func TestCutPrintsEmptyLineForShortLines(t *testing.T) {
+	input := "a\tb\tc\nonly-one\n\nd\te\tf\nz\n"
+	want := "b\n\n\ne\n\n"
 
 	var out bytes.Buffer
 	if err := cut(strings.NewReader(input), &out, []int{2}, "\t"); err != nil {
@@ -109,16 +109,28 @@ func TestCutMultipleFieldsCustomDelimiter(t *testing.T) {
 	}
 }
 
-func TestCutMultipleFieldsSkipsShortLines(t *testing.T) {
-	input := "a\tb\tc\nonly-one\nz\n"
-	want := "a\tb\nonly-one\nz\n"
+func TestCutMultipleFieldsShortLines(t *testing.T) {
+	input := "a\tb\tc\nonly-one\nd\te\n"
 
-	var out bytes.Buffer
-	if err := cut(strings.NewReader(input), &out, []int{1, 2}, "\t"); err != nil {
-		t.Fatalf("cut() error = %v", err)
+	tests := []struct {
+		name   string
+		fields []int
+		want   string
+	}{
+		{name: "some fields present", fields: []int{1, 2}, want: "a\tb\nonly-one\nd\te\n"},
+		{name: "no fields present", fields: []int{2, 3}, want: "b\tc\n\ne\n"},
 	}
-	if got := out.String(); got != want {
-		t.Errorf("cut() = %q, want %q", got, want)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			if err := cut(strings.NewReader(input), &out, tt.fields, "\t"); err != nil {
+				t.Fatalf("cut() error = %v", err)
+			}
+			if got := out.String(); got != tt.want {
+				t.Errorf("cut() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

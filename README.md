@@ -8,7 +8,7 @@ A minimal Go implementation of the Unix `cut` command. It selects and prints spe
 - Custom delimiter with `-d` (defaults to tab)
 - Reads from a file or from standard input (including `-` for stdin)
 - Strips a UTF-8 BOM from the first line
-- Skips lines that don't contain the requested field
+- Prints an empty line for rows that contain none of the requested fields, so output lines match input lines
 
 ## Installation
 
